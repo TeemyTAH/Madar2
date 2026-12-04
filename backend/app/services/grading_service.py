@@ -780,22 +780,41 @@ class GradingService:
 
         sheet_results: list[dict[str, Any]] = []
         for row in sheets:
-            sheet_results.append(
-                self.grade_answer_sheet(
-                    int(row["AnswerSheetId"]),
-                    htr_service=htr_service,
-                    force_ocr=force_ocr,
+            answer_sheet_id = int(row["AnswerSheetId"])
+            try:
+                sheet_results.append(
+                    self.grade_answer_sheet(
+                        answer_sheet_id,
+                        htr_service=htr_service,
+                        force_ocr=force_ocr,
+                    )
                 )
-            )
+            except Exception as exc:
+                logger.exception("Failed to grade answer sheet %s in exam %s", answer_sheet_id, exam_id)
+                sheet_results.append({
+                    "answer_sheet_id": answer_sheet_id,
+                    "status": "ERROR",
+                    "error": f"{type(exc).__name__}: {exc}"[:2000],
+                })
 
-        avg_pct = round(sum(item["percentage"] for item in sheet_results) / len(sheet_results), 2) if sheet_results else 0.0
+        successful_sheets = [
+            item for item in sheet_results
+            if item.get("status") != "ERROR" and isinstance(item.get("percentage"), (int, float))
+        ]
+        failed_sheets_count = sum(item.get("status") == "ERROR" for item in sheet_results)
+        avg_pct = (
+            round(sum(float(item["percentage"]) for item in successful_sheets) / len(successful_sheets), 2)
+            if successful_sheets else None
+        )
         return {
             "exam_id": exam_id,
             "exam_title": str(exam["Title"]),
             "question_count": q_count,
             "enrolled_count": enrolled_count,
-            "graded_sheets_count": len(sheet_results),
-            "missing_sheets_count": max(0, enrolled_count - len(sheet_results)),
+            "graded_sheets_count": len(successful_sheets),
+            "failed_sheets_count": failed_sheets_count,
+            "total_answer_sheets_count": len(sheet_results),
+            "missing_sheets_count": max(0, enrolled_count - len(sheets)),
             "average_suggested_percent": avg_pct,
             "sheets": sheet_results,
         }

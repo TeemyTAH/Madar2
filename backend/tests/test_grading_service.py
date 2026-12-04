@@ -10,6 +10,7 @@ from backend.app.services.grading_service import (
     GradingConfigurationError,
     GradingConflictError,
     GradingNotFoundError,
+    GradingProcessingError,
     GradingService,
 )
 
@@ -203,6 +204,45 @@ class GradingServiceTests(unittest.TestCase):
             )
         with self.assertRaises(GradingConfigurationError):
             self.service.evaluate(answer_id)
+
+    def test_exam_batch_continues_after_one_sheet_processing_failure(self):
+        self._add_question_answer(1, "SHORT_ANSWER", 5, answer_text="الإجابة")
+        with self.manager.connection() as conn:
+            student_id = conn.execute(
+                "INSERT INTO Students(AcademicId, FullName) VALUES ('S-2', 'Student Two')"
+            ).lastrowid
+            enrollment_id = conn.execute(
+                "INSERT INTO ExamStudents(ExamId, StudentId) VALUES (?, ?)",
+                (self.exam_id, student_id),
+            ).lastrowid
+            second_sheet_id = int(conn.execute(
+                "INSERT INTO AnswerSheets(ExamStudentId) VALUES (?)", (enrollment_id,)
+            ).lastrowid)
+
+        attempted = []
+
+        def grade_one(answer_sheet_id, **kwargs):
+            attempted.append(answer_sheet_id)
+            if answer_sheet_id == self.sheet_id:
+                raise GradingProcessingError("test image processing failure")
+            return {
+                "answer_sheet_id": answer_sheet_id,
+                "percentage": 80.0,
+                "total_suggested_score": 4.0,
+                "max_marks": 5.0,
+            }
+
+        self.service.grade_answer_sheet = grade_one
+        result = self.service.grade_exam(self.exam_id)
+
+        self.assertEqual(attempted, [self.sheet_id, second_sheet_id])
+        self.assertEqual(result["graded_sheets_count"], 1)
+        self.assertEqual(result["failed_sheets_count"], 1)
+        self.assertEqual(result["total_answer_sheets_count"], 2)
+        self.assertEqual(result["average_suggested_percent"], 80.0)
+        self.assertEqual(result["sheets"][0]["status"], "ERROR")
+        self.assertIn("test image processing failure", result["sheets"][0]["error"])
+        self.assertEqual(result["sheets"][1]["answer_sheet_id"], second_sheet_id)
 
     def test_approved_answer_cannot_be_re_evaluated(self):
         question_id, answer_id = self._add_question_answer(6, "MULTIPLE_CHOICE", 2)

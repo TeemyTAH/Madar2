@@ -8,7 +8,10 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-import fitz
+try:
+    import pymupdf as fitz
+except ImportError:  # PyMuPDF compatibility with early 1.24 releases
+    import fitz
 from PIL import Image
 
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")

@@ -4,6 +4,11 @@ import io
 import shutil
 from pathlib import Path
 
+try:
+    import pymupdf as fitz
+except ImportError:  # PyMuPDF compatibility with early 1.24 releases
+    import fitz
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
@@ -275,7 +280,6 @@ def test_end_to_end_document_extraction_and_batch_autograding_workflow(tmp_path:
 
 def test_docx_and_pdf_document_extraction_and_cleanup(tmp_path: Path):
     import zipfile
-    import fitz
 
     client, _ = _make_app(tmp_path)
     with client:

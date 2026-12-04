@@ -8,7 +8,10 @@ import sqlite3
 import time
 import uuid
 from pathlib import Path
-import fitz
+try:
+    import pymupdf as fitz
+except ImportError:  # PyMuPDF compatibility with early 1.24 releases
+    import fitz
 from PIL import Image, ImageOps
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile

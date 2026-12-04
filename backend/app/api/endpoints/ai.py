@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
+from backend.app.services.htr_runtime import HTRRuntimeUnavailable, get_htr_engine
 from backend.app.services.htr_service import (
     HTRConflictError,
     HTRInputError,
@@ -16,17 +17,13 @@ def _service(request: Request) -> HTRService:
     manager = getattr(request.app.state, "db_manager", None)
     if manager is None:
         raise HTTPException(status_code=503, detail="Database manager is not initialized")
-    engine = getattr(request.app.state, "htr_engine", None)
-    if engine is None:
-        try:
-            from ai_engine.htr.engine import ArabicHTREngine
-            engine = ArabicHTREngine()
-        except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail=f"Arabic HTR engine is unavailable: {type(exc).__name__}: {exc}",
-            ) from exc
-        request.app.state.htr_engine = engine
+    try:
+        engine = get_htr_engine(request.app)
+    except HTRRuntimeUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Arabic HTR engine is unavailable. Check backend logs and the installed model assets.",
+        ) from exc
     return HTRService(manager, engine=engine)
 
 

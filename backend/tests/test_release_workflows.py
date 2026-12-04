@@ -4,7 +4,10 @@ import io
 import shutil
 from pathlib import Path
 
-import fitz
+try:
+    import pymupdf as fitz
+except ImportError:  # PyMuPDF compatibility with early 1.24 releases
+    import fitz
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
